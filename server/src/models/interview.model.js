@@ -1,6 +1,63 @@
 
 import mongoose from "mongoose";
 
+
+const questionSchema = new mongoose.Schema(
+  {
+    questionText: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    questionType: {
+      type: String,
+      enum: ["mcq", "technical", "behavioral", "conceptual"],
+      required: true,
+    },
+
+    options: {
+      type: [String],
+      default: [],
+    },
+
+    correctAnswer: {
+      type: String,
+      default: null,
+    },
+
+    topic: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    difficulty: {
+      type: String,
+      enum: ["easy", "medium", "hard"],
+      default: "medium",
+    },
+
+    userAnswer: {
+      type: String,
+      default: "",
+    },
+
+    isCorrect: {
+      type: Boolean,
+      default: null,
+    },
+
+    explanation: {
+      type: String,
+      default: "",
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
 const interviewSchema = new mongoose.Schema(
   {
     user: {
@@ -43,6 +100,35 @@ const interviewSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    questions: {
+      type: [questionSchema],
+      default: [],
+    },
+
+    quizResult: {
+      score: {
+        type: Number,
+        min: 0,
+        default: null,
+      },
+      totalQuestions: {
+        type: Number,
+        min: 0,
+        default: null,
+      },
+      percentage: {
+        type: Number,
+        min: 0,
+        max: 100,
+        default: null,
+      },
+      evaluatedAt: {
+        type: Date,
+        default: null,
+      },
+    },
+
   },
   {
     timestamps: true,

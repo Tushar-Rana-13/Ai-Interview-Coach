@@ -33,19 +33,55 @@ for (const model of models) {
   console.log(`✓ ${model.modelName} registered`);
 }
 
-// Check expected model names
 assert.deepEqual(
   models.map((model) => model.modelName),
   expectedModels
 );
 
-// Check important schema fields
+// Check schema fields, including nested paths
 const requiredFields = {
-  User: ["fullName", "email", "passwordHash"],
-  Resume: ["user", "fileName", "parsedData"],
-  JobDescription: ["user", "jobTitle", "description"],
-  Interview: ["user", "resume", "questions", "status"],
-  InterviewReport: ["user", "interview", "scores", "summary"],
+  User: [
+    "fullName",
+    "email",
+    "passwordHash",
+  ],
+
+  Resume: [
+    "user",
+    "originalFileName",
+    "parsedData",
+    "analysisStatus",
+    "parsedData.summary",
+    "parsedData.skills",
+    "parsedData.projects",
+    "parsedData.experience",
+    "parsedData.education",
+    "parsedData.certifications",
+  ],
+
+  JobDescription: [
+    "user",
+    "jobTitle",
+    "description",
+  ],
+
+  Interview: [
+    "user",
+    "interviewType",
+    "questions",
+    "status",
+    "quizResult",
+    "quizResult.score",
+    "quizResult.totalQuestions",
+    "quizResult.percentage",
+  ],
+
+  InterviewReport: [
+    "user",
+    "interview",
+    "scores",
+    "summary",
+  ],
 };
 
 for (const model of models) {

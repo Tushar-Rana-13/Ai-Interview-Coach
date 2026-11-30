@@ -13,6 +13,7 @@
   "license": "ISC",
   "description": "AI interview Coach Backend",
   "dependencies": {
+    "@google/genai": "^3.6.1",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
@@ -23,6 +24,7 @@
     "mammoth": "^1.13.0",
     "mongoose": "^9.13.1",
     "multer": "^2.5.0",
+    "openai": "^7.65.0",
     "pdf-parse": "^1.1.1",
     "zod": "^4.6.7"
   },

@@ -1,11 +1,47 @@
 
-import { createInterview , getUserInterviews , getInterviewById , startInterview , completeInterview} from "../services/interview.service.js";
+import mongoose from "mongoose";
 
+import {
+  createInterview,
+  getUserInterviews,
+  getInterviewById,
+  startInterview,
+  completeInterview,
+  addQuestionsToInterview,
+  submitAnswer,
+  evaluateQuiz,
+  getQuizResult,
+} from "../services/interview.service.js";
+
+// Reusable ID validation
+const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
+
+// Sanitize interview response
+const formatInterview = (interview) => ({
+  _id: interview._id,
+  interviewType: interview.interviewType,
+  difficulty: interview.difficulty,
+  duration: interview.duration,
+  status: interview.status,
+  startedAt: interview.startedAt,
+  completedAt: interview.completedAt,
+  createdAt: interview.createdAt,
+  questions: interview.questions.map((question) => ({
+    _id: question._id,
+    questionText: question.questionText,
+    questionType: question.questionType,
+    options: question.options,
+    topic: question.topic,
+    difficulty: question.difficulty,
+    userAnswer: question.userAnswer,
+  })),
+});
+
+// CREATE INTERVIEW
 export const createInterviewController = async (req, res, next) => {
   try {
     const { interviewType, difficulty, duration } = req.body;
 
-    // Basic request validation
     if (!["quiz", "interview"].includes(interviewType)) {
       return res.status(400).json({
         success: false,
@@ -42,36 +78,36 @@ export const createInterviewController = async (req, res, next) => {
     return res.status(201).json({
       success: true,
       message: "Interview session created successfully.",
-      data: interview,
+      data: formatInterview(interview),
     });
   } catch (error) {
     next(error);
   }
 };
 
-
+// GET ALL USER INTERVIEWS
 export const getUserInterviewsController = async (req, res, next) => {
   try {
     const interviews = await getUserInterviews(req.user._id);
 
+    const safeInterviews = interviews.map(formatInterview);
+
     return res.status(200).json({
       success: true,
-      count: interviews.length,
-      data: interviews,
+      count: safeInterviews.length,
+      data: safeInterviews,
     });
   } catch (error) {
     next(error);
   }
 };
 
-
-import mongoose from "mongoose";
-
+// GET INTERVIEW BY ID
 export const getInterviewByIdController = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!isValidId(id)) {
       return res.status(400).json({
         success: false,
         message: "Invalid interview ID.",
@@ -89,20 +125,26 @@ export const getInterviewByIdController = async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      data: interview,
+      data: formatInterview(interview),
     });
   } catch (error) {
     next(error);
   }
 };
 
-
+// START INTERVIEW
 export const startInterviewController = async (req, res, next) => {
   try {
-    const interview = await startInterview(
-      req.params.id,
-      req.user._id
-    );
+    const { id } = req.params;
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid interview ID.",
+      });
+    }
+
+    const interview = await startInterview(id, req.user._id);
 
     if (!interview) {
       return res.status(404).json({
@@ -114,7 +156,7 @@ export const startInterviewController = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: "Interview started successfully.",
-      data: interview,
+      data: formatInterview(interview),
     });
   } catch (error) {
     if (error.message === "Only pending interviews can be started.") {
@@ -128,13 +170,19 @@ export const startInterviewController = async (req, res, next) => {
   }
 };
 
-
+// COMPLETE INTERVIEW
 export const completeInterviewController = async (req, res, next) => {
   try {
-    const interview = await completeInterview(
-      req.params.id,
-      req.user._id
-    );
+    const { id } = req.params;
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid interview ID.",
+      });
+    }
+
+    const interview = await completeInterview(id, req.user._id);
 
     if (!interview) {
       return res.status(404).json({
@@ -146,7 +194,7 @@ export const completeInterviewController = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: "Interview completed successfully.",
-      data: interview,
+      data: formatInterview(interview),
     });
   } catch (error) {
     if (
@@ -159,6 +207,339 @@ export const completeInterviewController = async (req, res, next) => {
       });
     }
 
+    next(error);
+  }
+};
+
+// ADD QUESTIONS
+export const addQuestionsController = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { questions } = req.body;
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid interview ID.",
+      });
+    }
+
+    if (!Array.isArray(questions) || questions.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide at least one question.",
+      });
+    }
+
+    if (questions.length > 50) {
+      return res.status(400).json({
+        success: false,
+        message: "Maximum 50 questions can be added at once.",
+      });
+    }
+
+    const allowedTypes = [
+      "mcq",
+      "technical",
+      "behavioral",
+      "conceptual",
+    ];
+
+    const allowedDifficulties = ["easy", "medium", "hard"];
+
+    const validQuestions = [];
+
+    for (const question of questions) {
+      if (
+        !question ||
+        typeof question !== "object" ||
+        Array.isArray(question)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid question format.",
+        });
+      }
+
+      if (
+        typeof question.questionText !== "string" ||
+        !question.questionText.trim() ||
+        question.questionText.length > 2000
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Every question must have valid question text.",
+        });
+      }
+
+      if (!allowedTypes.includes(question.questionType)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid question type.",
+        });
+      }
+
+      const difficulty = question.difficulty || "medium";
+
+      if (!allowedDifficulties.includes(difficulty)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid question difficulty.",
+        });
+      }
+
+      let options = [];
+      let correctAnswer = null;
+
+      if (question.questionType === "mcq") {
+        if (
+          !Array.isArray(question.options) ||
+          question.options.length < 2 ||
+          question.options.length > 10 ||
+          !question.options.every(
+            (option) =>
+              typeof option === "string" && option.trim()
+          )
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "MCQs require 2 to 10 valid options.",
+          });
+        }
+
+        options = question.options.map((option) => option.trim());
+
+        if (
+          typeof question.correctAnswer !== "string" ||
+          !options.includes(question.correctAnswer.trim())
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Correct answer must match one of the options.",
+          });
+        }
+
+        correctAnswer = question.correctAnswer.trim();
+      }
+
+      validQuestions.push({
+        questionText: question.questionText.trim(),
+        questionType: question.questionType,
+        options,
+        correctAnswer,
+        topic:
+          typeof question.topic === "string"
+            ? question.topic.trim()
+            : "",
+        difficulty,
+      });
+    }
+
+    const interview = await addQuestionsToInterview(
+      id,
+      req.user._id,
+      validQuestions
+    );
+
+    if (!interview) {
+      return res.status(404).json({
+        success: false,
+        message: "Interview not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Questions added successfully.",
+      data: formatInterview(interview),
+    });
+  } catch (error) {
+    if (
+      error.message ===
+      "Questions can only be added to pending interviews."
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    next(error);
+  }
+};
+
+// SUBMIT ANSWER
+export const submitAnswerController = async (req, res, next) => {
+  try {
+    const { userAnswer } = req.body;
+    const { id, questionId } = req.params;
+
+    if (
+      typeof userAnswer !== "string" ||
+      !userAnswer.trim() ||
+      userAnswer.length > 5000
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Answer must be a non-empty string of maximum 5000 characters.",
+      });
+    }
+
+    if (!isValidId(id) || !isValidId(questionId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid interview ID or question ID.",
+      });
+    }
+
+    const result = await submitAnswer(
+      id,
+      req.user._id,
+      questionId,
+      userAnswer.trim()
+    );
+
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: "Interview or question not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Answer submitted successfully.",
+      data: result,
+    });
+  } catch (error) {
+    if (
+      error.message ===
+        "Answers can only be submitted to an in-progress interview." ||
+      error.message === "Please select a valid option."
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    next(error);
+  }
+};
+
+// GET INTERVIEW QUESTIONS
+export const getInterviewQuestionsController = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid interview ID.",
+      });
+    }
+
+    const interview = await getInterviewById(id, req.user._id);
+
+    if (!interview) {
+      return res.status(404).json({
+        success: false,
+        message: "Interview not found.",
+      });
+    }
+
+    const questions = interview.questions.map((question) => ({
+      _id: question._id,
+      questionText: question.questionText,
+      questionType: question.questionType,
+      options: question.options,
+      topic: question.topic,
+      difficulty: question.difficulty,
+      userAnswer: question.userAnswer,
+    }));
+
+    return res.status(200).json({
+      success: true,
+      count: questions.length,
+      data: questions,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// EVALUATE QUIZ
+export const evaluateQuizController = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid interview ID.",
+      });
+    }
+
+    const result = await evaluateQuiz(id, req.user._id);
+
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: "Interview not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Quiz evaluated successfully.",
+      data: result,
+    });
+  } catch (error) {
+    const validationErrors = [
+      "Only quiz sessions can be evaluated.",
+      "Only in-progress quizzes can be evaluated.",
+      "This quiz has no questions.",
+      "Please answer all questions before submitting.",
+      "A question is missing its correct answer.",
+    ];
+
+    if (validationErrors.includes(error.message)) {
+      return res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    next(error);
+  }
+};
+
+// GET QUIZ RESULT
+export const getQuizResultController = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid interview ID.",
+      });
+    }
+
+    const result = await getQuizResult(id, req.user._id);
+
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: "Quiz result not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
     next(error);
   }
 };
