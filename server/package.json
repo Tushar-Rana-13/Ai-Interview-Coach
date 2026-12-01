@@ -6,7 +6,10 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "check:models": "node src/utils/checkModels.js"
+    "check:models": "node src/utils/checkModels.js",
+    "test:gemini": "node src/utils/testGemini.js",
+    "test:resume-ai": "node src/utils/testResumeAI.js",
+    "test:quiz-ai": "node src/utils/testQuizAI.js"
   },
   "keywords": [],
   "author": "",

@@ -1,7 +1,7 @@
 
 import express from "express";
 
-import { createInterviewController , getUserInterviewsController , getInterviewByIdController , startInterviewController , completeInterviewController , addQuestionsController , submitAnswerController ,  getInterviewQuestionsController , evaluateQuizController , getQuizResultController } from "../controllers/interview.controller.js";
+import { createInterviewController , getUserInterviewsController , getInterviewByIdController , startInterviewController , completeInterviewController , addQuestionsController , submitAnswerController ,  getInterviewQuestionsController , evaluateQuizController , getQuizResultController , generateQuizController , generatePersonalizedInterviewController , evaluateInterviewAnswerController,getAdaptiveInterviewDecisionController, generateFinalInterviewReportController,} from "../controllers/interview.controller.js";
 import {
   getInterviewHistoryController,
 } from "../controllers/interviewHistory.controller.js";
@@ -22,6 +22,13 @@ router.get("/:id/questions", authMiddleware, getInterviewQuestionsController);
 // Add questions
 router.post("/:id/questions", authMiddleware, addQuestionsController);
 
+// Generate personalized quiz using AI
+router.post(
+  "/:id/generate-quiz",
+  authMiddleware,
+  generateQuizController
+);
+
 // Submit answer
 router.patch("/:id/questions/:questionId/answer", authMiddleware, submitAnswerController);
 
@@ -35,6 +42,30 @@ router.post(
   "/:id/evaluate",
   authMiddleware,
   evaluateQuizController
+);
+
+router.post(
+  "/:interviewId/generate-questions",
+  authMiddleware,
+  generatePersonalizedInterviewController
+);
+
+router.post(
+  "/:interviewId/questions/:questionId/adaptive-decision",
+  authMiddleware,
+  getAdaptiveInterviewDecisionController
+);
+
+router.post(
+  "/:interviewId/questions/:questionId/evaluate",
+  authMiddleware,
+  evaluateInterviewAnswerController
+);
+
+router.post(
+  "/:interviewId/report",
+  authMiddleware,
+  generateFinalInterviewReportController
 );
 
 router.get("/:id/result", authMiddleware, getQuizResultController);

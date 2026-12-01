@@ -1,24 +1,39 @@
 
+import Resume from "../models/resume.model.js";
+
 import { extractResumeText } from "../services/resume.service.js";
+import { analyzeResumeWithAI } from "../services/resume.ai.service.js";
 
-export const uploadResumeController = async (req, res) => {
+export const uploadResumeController = async (req, res, next) => {
   try {
-    const result = await extractResumeText(req.file);
+    // 1. Extract text from uploaded PDF/DOCX
+    const extracted = await extractResumeText(req.file);
 
-    return res.status(200).json({
+    // 2. Analyze extracted text using Gemini
+    const parsedData = await analyzeResumeWithAI(extracted.text);
+
+    // 3. Save structured candidate profile in MongoDB
+    const resume = await Resume.create({
+      user: req.user._id,
+      originalFileName: extracted.originalFileName,
+      parsedData,
+      analysisStatus: "completed",
+    });
+
+    // 4. Return the analyzed profile
+    return res.status(201).json({
       success: true,
-      message: "Resume uploaded and text extracted successfully.",
+      message: "Resume analyzed and profile saved successfully.",
       data: {
-        fileType: result.fileType,
-        characterCount: result.characterCount,
+        resumeId: resume._id,
+        originalFileName: resume.originalFileName,
+        analysisStatus: resume.analysisStatus,
+        parsedData: resume.parsedData,
+        createdAt: resume.createdAt,
       },
     });
   } catch (error) {
-    console.error("Resume extraction error:", error.message);
-
-    return res.status(400).json({
-      success: false,
-      message: error.message || "Failed to process resume.",
-    });
+    console.error("Resume analysis error:", error.message);
+    next(error);
   }
 };

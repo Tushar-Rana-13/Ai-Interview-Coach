@@ -99,6 +99,18 @@ const interviewReportSchema = new mongoose.Schema(
     },
 
     improvementRoadmap: [roadmapItemSchema],
+
+    totalQuestions: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+
+    evaluatedQuestions: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
   },
   { timestamps: true }
 );

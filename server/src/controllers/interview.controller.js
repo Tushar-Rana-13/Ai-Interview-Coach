@@ -11,6 +11,11 @@ import {
   submitAnswer,
   evaluateQuiz,
   getQuizResult,
+  generateQuizForInterview,
+  generatePersonalizedInterview,
+  evaluateInterviewAnswer,
+  getAdaptiveInterviewDecision,
+  generateFinalInterviewReport,
 } from "../services/interview.service.js";
 
 // Reusable ID validation
@@ -538,6 +543,193 @@ export const getQuizResultController = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+export const generateQuizController = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { questionCount = 5 } = req.body || {};
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid interview ID.",
+      });
+    }
+
+    if (
+      !Number.isInteger(questionCount) ||
+      questionCount < 1 ||
+      questionCount > 20
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Question count must be between 1 and 20.",
+      });
+    }
+
+    const result = await generateQuizForInterview(
+      id,
+      req.user._id,
+      questionCount
+    );
+
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: "Interview not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Personalized quiz generated successfully.",
+      data: result,
+    });
+  } catch (error) {
+    const validationErrors = [
+      "Quiz generation is only allowed for quiz sessions.",
+      "Quiz can only be generated for pending sessions.",
+      "Questions have already been generated for this quiz.",
+      "Please upload and analyze your resume before generating a quiz.",
+    ];
+
+    if (validationErrors.includes(error.message)) {
+      return res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    next(error);
+  }
+};
+
+
+export const generatePersonalizedInterviewController = async (
+  req,
+  res,
+  next
+) => {
+  try {
+    const { interviewId } = req.params;
+
+    const questionCount = req.body.questionCount || 5;
+
+    const result = await generatePersonalizedInterview(
+      interviewId,
+      req.user._id,
+      questionCount
+    );
+
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: "Interview session not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Personalized interview questions generated successfully.",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const evaluateInterviewAnswerController = async (
+  req,
+  res,
+  next
+) => {
+  try {
+    const { interviewId, questionId } = req.params;
+
+    const result = await evaluateInterviewAnswer(
+      interviewId,
+      req.user._id,
+      questionId
+    );
+
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: "Interview session not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Interview answer evaluated successfully.",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getAdaptiveInterviewDecisionController = async (
+  req,
+  res,
+  next
+) => {
+  try {
+    const { interviewId, questionId } = req.params;
+
+    const result = await getAdaptiveInterviewDecision(
+      interviewId,
+      req.user._id,
+      questionId
+    );
+
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: "Interview session not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Adaptive interview decision generated successfully.",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const generateFinalInterviewReportController = async (
+  req,
+  res,
+  next
+) => {
+  try {
+    const { interviewId } = req.params;
+
+    const report = await generateFinalInterviewReport(
+      interviewId,
+      req.user._id
+    );
+
+    if (!report) {
+      return res.status(404).json({
+        success: false,
+        message: "Interview session not found.",
+      });
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: "Interview report generated successfully.",
+      data: report,
     });
   } catch (error) {
     next(error);
