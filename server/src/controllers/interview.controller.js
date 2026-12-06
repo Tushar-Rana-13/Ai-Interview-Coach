@@ -22,6 +22,7 @@ import {
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 // Sanitize interview response
+
 const formatInterview = (interview) => ({
   _id: interview._id,
   interviewType: interview.interviewType,
@@ -31,6 +32,7 @@ const formatInterview = (interview) => ({
   startedAt: interview.startedAt,
   completedAt: interview.completedAt,
   createdAt: interview.createdAt,
+
   questions: interview.questions.map((question) => ({
     _id: question._id,
     questionText: question.questionText,
@@ -39,8 +41,15 @@ const formatInterview = (interview) => ({
     topic: question.topic,
     difficulty: question.difficulty,
     userAnswer: question.userAnswer,
+
+    evaluationStatus: question.evaluationStatus,
+    answerEvaluation: question.answerEvaluation,
+
+    isFollowUp: question.isFollowUp,
+    parentQuestionId: question.parentQuestionId,
   })),
 });
+
 
 // CREATE INTERVIEW
 export const createInterviewController = async (req, res, next) => {
@@ -204,7 +213,9 @@ export const completeInterviewController = async (req, res, next) => {
   } catch (error) {
     if (
       error.message ===
-      "Only in-progress interviews can be completed."
+      "Only in-progress interviews can be completed." ||
+      error.message ===
+      "Quiz sessions must be completed through quiz evaluation."
     ) {
       return res.status(400).json({
         success: false,
@@ -419,7 +430,7 @@ export const submitAnswerController = async (req, res, next) => {
   } catch (error) {
     if (
       error.message ===
-        "Answers can only be submitted to an in-progress interview." ||
+      "Answers can only be submitted to an in-progress interview." ||
       error.message === "Please select a valid option."
     ) {
       return res.status(400).json({
@@ -506,6 +517,7 @@ export const evaluateQuizController = async (req, res, next) => {
       "This quiz has no questions.",
       "Please answer all questions before submitting.",
       "A question is missing its correct answer.",
+      "Only in-progress or previously completed quizzes can be evaluated.",
     ];
 
     if (validationErrors.includes(error.message)) {
@@ -611,6 +623,7 @@ export const generateQuizController = async (req, res, next) => {
 };
 
 
+
 export const generatePersonalizedInterviewController = async (
   req,
   res,
@@ -619,12 +632,16 @@ export const generatePersonalizedInterviewController = async (
   try {
     const { interviewId } = req.params;
 
-    const questionCount = req.body.questionCount || 5;
+    const {
+      questionCount = 5,
+      matchReportId = null,
+    } = req.body;
 
     const result = await generatePersonalizedInterview(
       interviewId,
       req.user._id,
-      questionCount
+      questionCount,
+      matchReportId
     );
 
     if (!result) {

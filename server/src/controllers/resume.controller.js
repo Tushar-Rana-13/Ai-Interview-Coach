@@ -37,3 +37,21 @@ export const uploadResumeController = async (req, res, next) => {
     next(error);
   }
 };
+
+export const getUserResumesController = async (req, res, next) => {
+  try {
+    const resumes = await Resume.find({
+      user: req.user._id,
+    })
+      .select("-__v")
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: resumes.length,
+      data: resumes,
+    });
+  } catch (error) {
+    next(error);
+  }
+};

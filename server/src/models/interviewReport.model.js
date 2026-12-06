@@ -61,19 +61,19 @@ const interviewReportSchema = new mongoose.Schema(
         type: Number,
         min: 0,
         max: 10,
-        required: true,
+        default: null,
       },
       technical: {
         type: Number,
         min: 0,
         max: 10,
-        required: true,
+        default: null,
       },
       communication: {
         type: Number,
         min: 0,
         max: 10,
-        required: true,
+        default: null,
       },
     },
 
@@ -82,11 +82,20 @@ const interviewReportSchema = new mongoose.Schema(
       required: true,
     },
 
-    strengths: [String],
+    strengths: {
+      type: [String],
+      default: [],
+    },
 
-    weaknesses: [String],
+    weaknesses: {
+      type: [String],
+      default: [],
+    },
 
-    topicsToRevise: [String],
+    topicsToRevise: {
+      type: [String],
+      default: [],
+    },
 
     bestAnswer: {
       type: answerHighlightSchema,
@@ -98,7 +107,10 @@ const interviewReportSchema = new mongoose.Schema(
       default: undefined,
     },
 
-    improvementRoadmap: [roadmapItemSchema],
+    improvementRoadmap: {
+      type: [roadmapItemSchema],
+      default: [],
+    },
 
     totalQuestions: {
       type: Number,
@@ -106,13 +118,40 @@ const interviewReportSchema = new mongoose.Schema(
       min: 1,
     },
 
+    answeredQuestions: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
     evaluatedQuestions: {
       type: Number,
       required: true,
-      min: 1,
+      min: 0,
+    },
+
+    unansweredQuestions: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    unevaluatedQuestions: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    completionPercentage: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+  }
 );
 
 const InterviewReport = mongoose.model(

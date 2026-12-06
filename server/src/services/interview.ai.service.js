@@ -21,7 +21,8 @@ const interviewResponseSchema = z.object({
 export const generateInterviewQuestionsWithAI = async (
   candidateProfile,
   difficulty = "medium",
-  questionCount = 5
+  questionCount = 5,
+  matchContext = null
 ) => {
   if (!candidateProfile || typeof candidateProfile !== "object") {
     throw new Error("A valid candidate profile is required.");
@@ -40,7 +41,13 @@ export const generateInterviewQuestionsWithAI = async (
       "Question count must be between 1 and 20."
     );
   }
-
+  if (
+  matchContext !== null &&
+  (typeof matchContext !== "object" ||
+    Array.isArray(matchContext))
+) {
+  throw new Error("Invalid match analysis context.");
+}
   const prompt = `
 You are an experienced technical interviewer.
 
@@ -88,6 +95,23 @@ Return ONLY valid JSON in this format:
     }
   ]
 }
+  MATCH ANALYSIS CONTEXT:
+${JSON.stringify(matchContext || {})}
+
+ADDITIONAL MATCH-AWARE RULES:
+14. If match analysis context is provided, prioritize missing
+    and partially matched required skills.
+15. Ask practical questions that test whether the candidate
+    understands skills identified as missing.
+16. For partially matched skills, explore the candidate's
+    actual knowledge and practical experience.
+17. Use matched skills to ask deeper questions based on
+    the candidate's actual projects.
+18. Preferred skills should receive lower priority than
+    required skills.
+19. Do not claim the candidate lacks a skill without evidence.
+20. If no match analysis context is provided, generate
+    questions using the candidate profile alone.
 `;
 
   const response = await generateAIResponse(prompt);

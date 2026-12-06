@@ -13,11 +13,12 @@ import {
   generateAdaptiveDecisionWithAI,
 } from "./interview.adaptive.ai.service.js";
 import InterviewReport from "../models/interviewReport.model.js";
-
 import {
   generateInterviewReportWithAI,
 } from "./interview.report.ai.service.js";
+import MatchReport from "../models/matchReport.model.js";
 
+// Calculate average score.
 const calculateAverageScore = (scores) => {
   if (!scores.length) return 0;
 
@@ -27,6 +28,10 @@ const calculateAverageScore = (scores) => {
 
   return Math.round(average * 10) / 10;
 };
+
+// ======================================================
+// CREATE INTERVIEW
+// ======================================================
 
 export const createInterview = async (userId, interviewData) => {
   const {
@@ -45,6 +50,9 @@ export const createInterview = async (userId, interviewData) => {
   return interview;
 };
 
+// ======================================================
+// GET USER INTERVIEWS
+// ======================================================
 
 export const getUserInterviews = async (userId) => {
   const interviews = await Interview.find({
@@ -54,6 +62,9 @@ export const getUserInterviews = async (userId) => {
   return interviews;
 };
 
+// ======================================================
+// GET INTERVIEW BY ID
+// ======================================================
 
 export const getInterviewById = async (interviewId, userId) => {
   const interview = await Interview.findOne({
@@ -64,6 +75,9 @@ export const getInterviewById = async (interviewId, userId) => {
   return interview;
 };
 
+// ======================================================
+// START INTERVIEW
+// ======================================================
 
 export const startInterview = async (interviewId, userId) => {
   const interview = await Interview.findOne({
@@ -71,9 +85,7 @@ export const startInterview = async (interviewId, userId) => {
     user: userId,
   });
 
-  if (!interview) {
-    return null;
-  }
+  if (!interview) return null;
 
   if (interview.status !== "pending") {
     throw new Error("Only pending interviews can be started.");
@@ -87,6 +99,10 @@ export const startInterview = async (interviewId, userId) => {
   return interview;
 };
 
+// ======================================================
+// COMPLETE INTERVIEW
+// ======================================================
+
 
 export const completeInterview = async (interviewId, userId) => {
   const interview = await Interview.findOne({
@@ -94,8 +110,12 @@ export const completeInterview = async (interviewId, userId) => {
     user: userId,
   });
 
-  if (!interview) {
-    return null;
+  if (!interview) return null;
+
+  if (interview.interviewType === "quiz") {
+    throw new Error(
+      "Quiz sessions must be completed through quiz evaluation."
+    );
   }
 
   if (interview.status !== "in-progress") {
@@ -113,6 +133,10 @@ export const completeInterview = async (interviewId, userId) => {
 };
 
 
+// ======================================================
+// ADD QUESTIONS TO INTERVIEW
+// ======================================================
+
 export const addQuestionsToInterview = async (
   interviewId,
   userId,
@@ -123,9 +147,7 @@ export const addQuestionsToInterview = async (
     user: userId,
   });
 
-  if (!interview) {
-    return null;
-  }
+  if (!interview) return null;
 
   if (interview.status !== "pending") {
     throw new Error(
@@ -140,6 +162,9 @@ export const addQuestionsToInterview = async (
   return interview;
 };
 
+// ======================================================
+// SUBMIT ANSWER
+// ======================================================
 
 export const submitAnswer = async (
   interviewId,
@@ -152,9 +177,7 @@ export const submitAnswer = async (
     user: userId,
   });
 
-  if (!interview) {
-    return null;
-  }
+  if (!interview) return null;
 
   if (interview.status !== "in-progress") {
     throw new Error(
@@ -164,9 +187,7 @@ export const submitAnswer = async (
 
   const question = interview.questions.id(questionId);
 
-  if (!question) {
-    return null;
-  }
+  if (!question) return null;
 
   if (question.questionType === "mcq") {
     if (!question.options.includes(userAnswer)) {
@@ -175,11 +196,11 @@ export const submitAnswer = async (
   }
 
   if (question.userAnswer !== userAnswer) {
-  question.userAnswer = userAnswer;
+    question.userAnswer = userAnswer;
 
-  question.evaluationStatus = "not-evaluated";
-  question.answerEvaluation = null;
-}
+    question.evaluationStatus = "not-evaluated";
+    question.answerEvaluation = null;
+  }
 
   await interview.save();
 
@@ -194,6 +215,10 @@ export const submitAnswer = async (
   };
 };
 
+// ======================================================
+// EVALUATE QUIZ
+// ======================================================
+
 
 export const evaluateQuiz = async (interviewId, userId) => {
   const interview = await Interview.findOne({
@@ -201,35 +226,60 @@ export const evaluateQuiz = async (interviewId, userId) => {
     user: userId,
   });
 
-  if (!interview) {
-    return null;
-  }
+  if (!interview) return null;
 
   if (interview.interviewType !== "quiz") {
     throw new Error("Only quiz sessions can be evaluated.");
   }
 
-  if (interview.status !== "in-progress") {
-    throw new Error("Only in-progress quizzes can be evaluated.");
+  if (
+    interview.status !== "in-progress" &&
+    interview.status !== "completed"
+  ) {
+    throw new Error(
+      "Only in-progress or previously completed quizzes can be evaluated."
+    );
   }
 
   if (interview.questions.length === 0) {
     throw new Error("This quiz has no questions.");
   }
 
+  // Return the existing result if evaluation was already saved.
+  if (interview.quizResult?.evaluatedAt) {
+    return {
+      interviewId: interview._id,
+      score: interview.quizResult.score,
+      totalQuestions: interview.quizResult.totalQuestions,
+      percentage: interview.quizResult.percentage,
+      results: interview.questions.map((question) => ({
+        questionId: question._id,
+        questionText: question.questionText,
+        userAnswer: question.userAnswer,
+        correctAnswer: question.correctAnswer,
+        isCorrect: question.isCorrect,
+      })),
+    };
+  }
+
+  // Do not generate a result for unanswered questions.
   const unansweredQuestions = interview.questions.filter(
-    (question) => !question.userAnswer
+    (question) => !question.userAnswer?.trim()
   );
 
   if (unansweredQuestions.length > 0) {
-    throw new Error("Please answer all questions before submitting.");
+    throw new Error(
+      "Please answer all questions before submitting."
+    );
   }
 
   let score = 0;
 
   for (const question of interview.questions) {
     if (!question.correctAnswer) {
-      throw new Error("A question is missing its correct answer.");
+      throw new Error(
+        "A question is missing its correct answer."
+      );
     }
 
     question.isCorrect =
@@ -240,22 +290,26 @@ export const evaluateQuiz = async (interviewId, userId) => {
     }
   }
 
-  
-const totalQuestions = interview.questions.length;
-const percentage = Math.round((score / totalQuestions) * 100);
+  const totalQuestions = interview.questions.length;
 
-interview.quizResult = {
-  score,
-  totalQuestions,
-  percentage,
-  evaluatedAt: new Date(),
-};
+  const percentage = Math.round(
+    (score / totalQuestions) * 100
+  );
 
-interview.status = "completed";
-interview.completedAt = new Date();
+  interview.quizResult = {
+    score,
+    totalQuestions,
+    percentage,
+    evaluatedAt: new Date(),
+  };
 
-await interview.save();
+  interview.status = "completed";
 
+  if (!interview.completedAt) {
+    interview.completedAt = new Date();
+  }
+
+  await interview.save();
 
   return {
     interviewId: interview._id,
@@ -272,6 +326,10 @@ await interview.save();
   };
 };
 
+
+// ======================================================
+// GET INTERVIEW HISTORY
+// ======================================================
 
 export const getInterviewHistory = async (userId) => {
   const interviews = await Interview.find({
@@ -299,22 +357,52 @@ export const getInterviewHistory = async (userId) => {
   }));
 };
 
+// ======================================================
+// GET QUIZ RESULT
+// ======================================================
 
 export const getQuizResult = async (interviewId, userId) => {
+  console.log("\n========== QUIZ RESULT DEBUG ==========");
+
+  console.log("Interview ID:", interviewId);
+  console.log("User ID:", userId);
+
   const interview = await Interview.findOne({
     _id: interviewId,
     user: userId,
-    interviewType: "quiz",
-    status: "completed",
-  }).select(
-    "interviewType difficulty quizResult questions createdAt completedAt"
-  );
+  });
+
+  console.log("Interview found:", Boolean(interview));
 
   if (!interview) {
+    console.log("FAILED: Interview not found for this user.");
+    console.log("=======================================\n");
     return null;
   }
 
+  console.log("Interview type:", interview.interviewType);
+  console.log("Interview status:", interview.status);
+  console.log("Quiz result:", interview.quizResult);
+
+  if (interview.interviewType !== "quiz") {
+    console.log("FAILED: This is not a quiz.");
+  }
+
+  if (interview.status !== "completed") {
+    console.log("FAILED: Quiz is not completed.");
+  }
+
   if (!interview.quizResult?.evaluatedAt) {
+    console.log("FAILED: Quiz result has no evaluatedAt date.");
+  }
+
+  console.log("=======================================\n");
+
+  if (
+    interview.interviewType !== "quiz" ||
+    interview.status !== "completed" ||
+    !interview.quizResult?.evaluatedAt
+  ) {
     return null;
   }
 
@@ -338,36 +426,40 @@ export const getQuizResult = async (interviewId, userId) => {
   };
 };
 
+// ======================================================
+// GENERATE QUIZ
+// ======================================================
 
 export const generateQuizForInterview = async (
   interviewId,
   userId,
   questionCount = 5
 ) => {
-  // 1. Find the user's interview session
   const interview = await Interview.findOne({
     _id: interviewId,
     user: userId,
   });
 
-  if (!interview) {
-    return null;
-  }
+  if (!interview) return null;
 
-  // 2. Validate session type and status
   if (interview.interviewType !== "quiz") {
-    throw new Error("Quiz generation is only allowed for quiz sessions.");
+    throw new Error(
+      "Quiz generation is only allowed for quiz sessions."
+    );
   }
 
   if (interview.status !== "pending") {
-    throw new Error("Quiz can only be generated for pending sessions.");
+    throw new Error(
+      "Quiz can only be generated for pending sessions."
+    );
   }
 
   if (interview.questions.length > 0) {
-    throw new Error("Questions have already been generated for this quiz.");
+    throw new Error(
+      "Questions have already been generated for this quiz."
+    );
   }
 
-  // 3. Find the user's latest successfully analyzed resume
   const resume = await Resume.findOne({
     user: userId,
     analysisStatus: "completed",
@@ -379,14 +471,12 @@ export const generateQuizForInterview = async (
     );
   }
 
-  // 4. Generate personalized questions using Gemini
   const generatedQuestions = await generateQuizWithAI(
     resume.parsedData,
     interview.difficulty,
     questionCount
   );
 
-  // 5. Save generated questions in the interview
   interview.questions.push(
     ...generatedQuestions.map((question) => ({
       questionText: question.questionText,
@@ -401,7 +491,6 @@ export const generateQuizForInterview = async (
 
   await interview.save();
 
-  // 6. Return questions without answers or explanations
   return {
     interviewId: interview._id,
     interviewType: interview.interviewType,
@@ -418,23 +507,23 @@ export const generateQuizForInterview = async (
   };
 };
 
+// ======================================================
+// GENERATE PERSONALIZED INTERVIEW
+// ======================================================
 
 export const generatePersonalizedInterview = async (
   interviewId,
   userId,
-  questionCount = 5
+  questionCount = 5,
+  matchReportId = null
 ) => {
-  // 1. Find the user's interview session
   const interview = await Interview.findOne({
     _id: interviewId,
     user: userId,
   });
 
-  if (!interview) {
-    return null;
-  }
+  if (!interview) return null;
 
-  // 2. Validate interview type and status
   if (interview.interviewType !== "interview") {
     throw new Error(
       "Personalized question generation is only allowed for interview sessions."
@@ -453,7 +542,6 @@ export const generatePersonalizedInterview = async (
     );
   }
 
-  // 3. Fetch the latest successfully analyzed resume
   const resume = await Resume.findOne({
     user: userId,
     analysisStatus: "completed",
@@ -465,13 +553,54 @@ export const generatePersonalizedInterview = async (
     );
   }
 
-  // 4. Fetch the latest analyzed job description (optional)
   const jobDescription = await JobDescription.findOne({
     user: userId,
     analysisStatus: "completed",
   }).sort({ createdAt: -1 });
 
-  // 5. Build the candidate profile
+  let matchContext = null;
+
+  if (matchReportId) {
+    const matchReport = await MatchReport.findOne({
+      _id: matchReportId,
+      user: userId,
+    });
+
+    if (!matchReport) {
+      throw new Error(
+        "Match report not found or access denied."
+      );
+    }
+
+    if (
+      String(matchReport.resume) !== String(resume._id)
+    ) {
+      throw new Error(
+        "The selected match report does not belong to the current resume."
+      );
+    }
+
+    matchContext = {
+      requiredSkills: matchReport.skillAnalysis
+        .filter((item) => item.category === "required")
+        .map((item) => ({
+          skill: item.skill,
+          status: item.status,
+          evidence: item.evidence,
+        })),
+
+      preferredSkills: matchReport.skillAnalysis
+        .filter((item) => item.category === "preferred")
+        .map((item) => ({
+          skill: item.skill,
+          status: item.status,
+          evidence: item.evidence,
+        })),
+
+      improvementAreas: matchReport.improvementAreas,
+    };
+  }
+
   const candidateProfile = {
     resume: resume.parsedData,
 
@@ -485,15 +614,14 @@ export const generatePersonalizedInterview = async (
       : null,
   };
 
-  // 6. Generate personalized questions using AI
   const generatedQuestions =
     await generateInterviewQuestionsWithAI(
       candidateProfile,
       interview.difficulty,
-      questionCount
+      questionCount,
+      matchContext
     );
 
-  // 7. Save generated questions in MongoDB
   interview.questions.push(
     ...generatedQuestions.map((question) => ({
       questionText: question.questionText,
@@ -508,7 +636,6 @@ export const generatePersonalizedInterview = async (
 
   await interview.save();
 
-  // 8. Return safe question data
   return {
     interviewId: interview._id,
     interviewType: interview.interviewType,
@@ -525,37 +652,35 @@ export const generatePersonalizedInterview = async (
   };
 };
 
+// ======================================================
+// EVALUATE INTERVIEW ANSWER
+// ======================================================
+
 
 export const evaluateInterviewAnswer = async (
   interviewId,
   userId,
   questionId
 ) => {
-  // 1. Find interview belonging to authenticated user
   const interview = await Interview.findOne({
     _id: interviewId,
     user: userId,
   });
 
-  if (!interview) {
-    return null;
-  }
+  if (!interview) return null;
 
-  // 2. Validate interview type
   if (interview.interviewType !== "interview") {
     throw new Error(
       "AI answer evaluation is only available for interview sessions."
     );
   }
 
-  // 3. Validate interview status
   if (interview.status !== "in-progress") {
     throw new Error(
       "Answers can only be evaluated in an in-progress interview."
     );
   }
 
-  // 4. Find the requested question
   const question = interview.questions.id(questionId);
 
   if (!question) {
@@ -563,26 +688,17 @@ export const evaluateInterviewAnswer = async (
   }
 
   if (question.questionType === "mcq") {
-  throw new Error(
-    "MCQ answers must be evaluated using quiz evaluation."
-  );
-}
+    throw new Error(
+      "MCQ answers must be evaluated using quiz evaluation."
+    );
+  }
 
-  // 5. Check whether answer has been submitted
   if (!question.userAnswer || !question.userAnswer.trim()) {
     throw new Error(
       "Please submit your answer before requesting evaluation."
     );
   }
 
-  // 6. Prevent duplicate evaluation
-  if (question.evaluationStatus === "evaluated") {
-    throw new Error(
-      "This answer has already been evaluated."
-    );
-  }
-
-  // 7. Ensure evaluation criteria exist
   if (
     !question.evaluationCriteria ||
     question.evaluationCriteria.length === 0
@@ -592,21 +708,28 @@ export const evaluateInterviewAnswer = async (
     );
   }
 
-  // 8. Evaluate answer using AI
-  const evaluation = await evaluateInterviewAnswerWithAI({
-    questionText: question.questionText,
-    candidateAnswer: question.userAnswer,
-    evaluationCriteria: question.evaluationCriteria,
-    difficulty: question.difficulty,
-  });
+  // Reuse an existing evaluation instead of evaluating twice.
+  // This makes the endpoint idempotent.
+  let evaluation = question.answerEvaluation;
 
-  // 9. Save evaluation in MongoDB
-  question.answerEvaluation = evaluation;
-  question.evaluationStatus = "evaluated";
+  if (
+    question.evaluationStatus !== "evaluated" ||
+    !evaluation
+  ) {
+    evaluation = await evaluateInterviewAnswerWithAI({
+      questionText: question.questionText,
+      candidateAnswer: question.userAnswer,
+      evaluationCriteria: question.evaluationCriteria,
+      difficulty: question.difficulty,
+    });
 
-  await interview.save();
+    question.answerEvaluation = evaluation;
+    question.evaluationStatus = "evaluated";
 
-  // 10. Return evaluation feedback
+    await interview.save();
+  }
+
+  // Always return the same response structure.
   return {
     interviewId: interview._id,
     questionId: question._id,
@@ -627,6 +750,10 @@ export const evaluateInterviewAnswer = async (
   };
 };
 
+
+// ======================================================
+// ADAPTIVE INTERVIEW DECISION
+// ======================================================
 
 export const getAdaptiveInterviewDecision = async (
   interviewId,
@@ -664,8 +791,10 @@ export const getAdaptiveInterviewDecision = async (
     );
   }
 
-  if (question.evaluationStatus !== "evaluated" ||
-      !question.answerEvaluation) {
+  if (
+    question.evaluationStatus !== "evaluated" ||
+    !question.answerEvaluation
+  ) {
     throw new Error(
       "Evaluate the candidate's answer before requesting an adaptive decision."
     );
@@ -677,12 +806,13 @@ export const getAdaptiveInterviewDecision = async (
     );
   }
 
-  // Find all follow-up questions linked to this original question.
   const previousFollowUps = interview.questions.filter(
     (item) =>
       item.isFollowUp &&
       String(item.parentQuestionId) === String(question._id)
   ).length;
+
+  const MAX_FOLLOW_UPS = 2;
 
   const decision = await generateAdaptiveDecisionWithAI({
     questionText: question.questionText,
@@ -693,17 +823,29 @@ export const getAdaptiveInterviewDecision = async (
     previousFollowUps,
   });
 
-  // Store the AI decision against the original question.
+  const finalAction =
+    previousFollowUps >= MAX_FOLLOW_UPS
+      ? "next-topic"
+      : decision.action;
+
   question.adaptiveDecision = {
-    action: decision.action,
-    reasoning: decision.reasoning,
+    action: finalAction,
+    reasoning:
+      previousFollowUps >= MAX_FOLLOW_UPS
+        ? "Maximum follow-up limit reached. Moving to the next topic."
+        : decision.reasoning,
     decidedAt: new Date(),
   };
 
   let followUpQuestion = null;
 
-  // Create a new interview question if AI recommends one.
-  if (decision.action !== "next-topic") {
+  if (finalAction !== "next-topic") {
+    if (!decision.followUpQuestion?.trim()) {
+      throw new Error(
+        "AI selected a follow-up action but did not generate a follow-up question."
+      );
+    }
+
     followUpQuestion = {
       questionText: decision.followUpQuestion,
       questionType: decision.questionType,
@@ -725,14 +867,13 @@ export const getAdaptiveInterviewDecision = async (
     interviewId: interview._id,
     originalQuestionId: question._id,
     decision: {
-      action: decision.action,
-      reasoning: decision.reasoning,
+      action: finalAction,
+      reasoning: question.adaptiveDecision.reasoning,
     },
     followUpQuestion: followUpQuestion
       ? {
-          questionId: interview.questions[
-            interview.questions.length - 1
-          ]._id,
+          questionId:
+            interview.questions[interview.questions.length - 1]._id,
           questionText: followUpQuestion.questionText,
           questionType: followUpQuestion.questionType,
           topic: followUpQuestion.topic,
@@ -743,12 +884,15 @@ export const getAdaptiveInterviewDecision = async (
   };
 };
 
+// ======================================================
+// GENERATE FINAL INTERVIEW REPORT
+// ======================================================
+
 
 export const generateFinalInterviewReport = async (
   interviewId,
   userId
 ) => {
-  // 1. Find the interview belonging to this user.
   const interview = await Interview.findOne({
     _id: interviewId,
     user: userId,
@@ -772,7 +916,7 @@ export const generateFinalInterviewReport = async (
     throw new Error("This interview has no questions.");
   }
 
-  // 2. Prevent duplicate reports.
+  // Return an existing report instead of generating duplicates.
   const existingReport = await InterviewReport.findOne({
     interview: interview._id,
     user: userId,
@@ -782,21 +926,73 @@ export const generateFinalInterviewReport = async (
     return existingReport;
   }
 
-  // 3. Make sure every question has been answered and evaluated.
-  const evaluatedQuestions = interview.questions.filter(
-    (question) =>
-      question.userAnswer?.trim() &&
-      question.evaluationStatus === "evaluated" &&
-      question.answerEvaluation
-  );
+  // Try to evaluate every submitted answer that has not yet
+  // received a valid evaluation.
+  for (const question of interview.questions) {
+    const hasAnswer = Boolean(question.userAnswer?.trim());
 
-  if (evaluatedQuestions.length !== interview.questions.length) {
-    throw new Error(
-      "All interview questions must be answered and evaluated before generating the final report."
-    );
+    if (!hasAnswer) continue;
+
+    const hasValidEvaluation =
+      question.evaluationStatus === "evaluated" &&
+      Boolean(question.answerEvaluation);
+
+    if (hasValidEvaluation) continue;
+
+    // Do not attempt evaluation without evaluation criteria.
+    if (
+      !question.evaluationCriteria ||
+      question.evaluationCriteria.length === 0
+    ) {
+      continue;
+    }
+
+    try {
+      const evaluation = await evaluateInterviewAnswerWithAI({
+        questionText: question.questionText,
+        candidateAnswer: question.userAnswer,
+        evaluationCriteria: question.evaluationCriteria,
+        difficulty: question.difficulty,
+      });
+
+      question.answerEvaluation = evaluation;
+      question.evaluationStatus = "evaluated";
+    } catch (error) {
+      // One failed evaluation must not prevent the report
+      // from being generated using other successful answers.
+      console.error(
+        `Could not evaluate question ${question._id}:`,
+        error.message
+      );
+    }
   }
 
-  // 4. Prepare answer data for AI.
+  // Persist any evaluations completed during report generation.
+  await interview.save();
+
+  const answeredQuestions = interview.questions.filter(
+    (question) => Boolean(question.userAnswer?.trim())
+  );
+
+  const evaluatedQuestions = interview.questions.filter(
+    (question) =>
+      Boolean(question.userAnswer?.trim()) &&
+      question.evaluationStatus === "evaluated" &&
+      Boolean(question.answerEvaluation)
+  );
+
+  const totalQuestions = interview.questions.length;
+  const answeredCount = answeredQuestions.length;
+  const evaluatedCount = evaluatedQuestions.length;
+
+  const unansweredCount = totalQuestions - answeredCount;
+  const unevaluatedCount = answeredCount - evaluatedCount;
+
+  const completionPercentage = Math.round(
+    (evaluatedCount / totalQuestions) * 100
+  );
+
+  // Prepare only evaluated answers for AI report generation.
   const answerEvaluations = evaluatedQuestions.map(
     (question) => ({
       question: question.questionText,
@@ -834,45 +1030,67 @@ export const generateFinalInterviewReport = async (
     })
   );
 
-  // 5. Calculate scores using actual evaluation data.
-  const overallScore = calculateAverageScore(
-    evaluatedQuestions.map(
-      (question) =>
-        question.answerEvaluation.overallScore
-    )
-  );
+  // Never invent scores. If no answers were evaluated,
+  // all three scores remain null.
+  let scores = {
+    overall: null,
+    technical: null,
+    communication: null,
+  };
 
-  const technicalScore = calculateAverageScore(
-    evaluatedQuestions.map(
-      (question) =>
-        question.answerEvaluation.technicalAccuracy.score
-    )
-  );
+  let aiReport = {
+    summary:
+      "There was not enough evaluated interview evidence to generate a performance assessment. Submit and evaluate answers in future interviews to receive meaningful scores and personalized feedback.",
 
-  const communicationScore = calculateAverageScore(
-    evaluatedQuestions.map(
-      (question) =>
-        question.answerEvaluation.clarity.score
-    )
-  );
+    strengths: [],
+    weaknesses: [],
+    topicsToRevise: [],
+    bestAnswer: undefined,
+    weakestAnswer: undefined,
+    improvementRoadmap: [],
+  };
 
-  // 6. Generate qualitative report using AI.
-  const aiReport = await generateInterviewReportWithAI({
-    interviewType: interview.interviewType,
-    difficulty: interview.difficulty,
-    answerEvaluations,
-  });
+  if (evaluatedCount > 0) {
+    const overallScore = calculateAverageScore(
+      evaluatedQuestions.map(
+        (question) =>
+          question.answerEvaluation.overallScore
+      )
+    );
 
-  // 7. Save the final report.
+    const technicalScore = calculateAverageScore(
+      evaluatedQuestions.map(
+        (question) =>
+          question.answerEvaluation.technicalAccuracy.score
+      )
+    );
+
+    const communicationScore = calculateAverageScore(
+      evaluatedQuestions.map(
+        (question) =>
+          question.answerEvaluation.clarity.score
+      )
+    );
+
+    scores = {
+      overall: overallScore,
+      technical: technicalScore,
+      communication: communicationScore,
+    };
+
+    aiReport = await generateInterviewReportWithAI({
+      interviewType: interview.interviewType,
+      difficulty: interview.difficulty,
+      answerEvaluations,
+    });
+  }
+
+  // Save the report, including partial-completion statistics.
   const report = await InterviewReport.create({
     user: userId,
     interview: interview._id,
 
-    scores: {
-      overall: overallScore,
-      technical: technicalScore,
-      communication: communicationScore,
-    },
+    scores,
 
     summary: aiReport.summary,
     strengths: aiReport.strengths,
@@ -884,8 +1102,12 @@ export const generateFinalInterviewReport = async (
 
     improvementRoadmap: aiReport.improvementRoadmap,
 
-    totalQuestions: interview.questions.length,
-    evaluatedQuestions: evaluatedQuestions.length,
+    totalQuestions,
+    answeredQuestions: answeredCount,
+    evaluatedQuestions: evaluatedCount,
+    unansweredQuestions: unansweredCount,
+    unevaluatedQuestions: unevaluatedCount,
+    completionPercentage,
   });
 
   return report;
