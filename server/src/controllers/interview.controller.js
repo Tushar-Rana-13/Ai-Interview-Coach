@@ -33,6 +33,8 @@ const formatInterview = (interview) => ({
   completedAt: interview.completedAt,
   createdAt: interview.createdAt,
 
+   quizResult: interview.quizResult,
+   
   questions: interview.questions.map((question) => ({
     _id: question._id,
     questionText: question.questionText,

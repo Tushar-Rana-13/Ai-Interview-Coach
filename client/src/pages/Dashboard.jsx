@@ -32,7 +32,9 @@ function Dashboard() {
 
         const response = await getUserInterviews();
 
-        setInterviews(response.data || []);
+        setInterviews(
+          Array.isArray(response.data) ? response.data : []
+        );
       } catch (err) {
         setError(
           err.response?.data?.message ||
@@ -55,6 +57,72 @@ function Dashboard() {
   const inProgressInterviews = interviews.filter(
     (interview) => interview.status === "in-progress"
   ).length;
+
+  // Calculate one percentage score per completed session.
+  const sessionScores = interviews
+    .filter((interview) => interview.status === "completed")
+    .map((interview) => {
+      // Quiz score is already a percentage.
+      if (interview.interviewType === "quiz") {
+        const percentage = interview.quizResult?.percentage;
+        const evaluatedAt = interview.quizResult?.evaluatedAt;
+
+        if (
+          evaluatedAt &&
+          typeof percentage === "number" &&
+          Number.isFinite(percentage) &&
+          percentage >= 0 &&
+          percentage <= 100
+        ) {
+          return percentage;
+        }
+
+        return null;
+      }
+
+      // AI interview scores are on a 0–10 scale.
+      if (interview.interviewType === "interview") {
+        const evaluatedQuestions = (
+          interview.questions || []
+        ).filter((question) => {
+          const score = question.answerEvaluation?.overallScore;
+
+          return (
+            question.evaluationStatus === "evaluated" &&
+            typeof score === "number" &&
+            Number.isFinite(score) &&
+            score >= 0 &&
+            score <= 10
+          );
+        });
+
+        if (evaluatedQuestions.length === 0) {
+          return null;
+        }
+
+        const totalScore = evaluatedQuestions.reduce(
+          (sum, question) =>
+            sum + question.answerEvaluation.overallScore,
+          0
+        );
+
+        const averageOutOfTen =
+          totalScore / evaluatedQuestions.length;
+
+        return averageOutOfTen * 10;
+      }
+
+      return null;
+    })
+    .filter((score) => score !== null);
+
+  const averageScore =
+    sessionScores.length > 0
+      ? (
+          sessionScores.reduce((sum, score) => sum + score, 0) /
+          sessionScores.length
+        ).toFixed(1)
+      : null;
 
   const stats = [
     {
@@ -80,8 +148,14 @@ function Dashboard() {
     },
     {
       title: "Average Score",
-      value: "—",
-      description: "Available after report integration",
+      value:
+        averageScore !== null
+          ? `${averageScore}%`
+          : "—",
+      description:
+        sessionScores.length > 0
+          ? `Based on ${sessionScores.length} evaluated session${sessionScores.length === 1 ? "" : "s"}`
+          : "Complete an evaluated interview or quiz",
       icon: Target,
       color: "purple",
     },
